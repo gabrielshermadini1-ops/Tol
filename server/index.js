@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 import { connectDB } from './config/db.js';
+import productRoutes from './routes/products.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +23,8 @@ app.use(express.json());
 app.get('/', (req, res) => {
   res.json({ message: 'Server is running' });
 });
+
+app.use('/api/products', productRoutes);
 
 async function startServer() {
   try {
