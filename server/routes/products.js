@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
 import Product from '../models/Product.js';
+import authMiddleware from '../middleware/auth.js';
 
 const router = Router();
 const ALLOWED_FIELDS = ['name', 'description', 'specs', 'price', 'condition', 'image'];
@@ -34,7 +34,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', authMiddleware, async (req, res) => {
   try {
     const product = await Product.create(pickProductFields(req.body));
     res.status(201).json(product);
@@ -43,9 +43,9 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
-  const { id } = req.params;
-  if (!mongoose.Types.ObjectId.isValid(id)) {
+router.put('/:id', authMiddleware, async (req, res) => {
+  const id = req.params.id?.trim();
+  if (!id) {
     return res.status(400).json({ message: 'Invalid product ID' });
   }
 
@@ -70,9 +70,9 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
-  const { id } = req.params;
-  if (!mongoose.Types.ObjectId.isValid(id)) {
+router.delete('/:id', authMiddleware, async (req, res) => {
+  const id = req.params.id?.trim();
+  if (!id) {
     return res.status(400).json({ message: 'Invalid product ID' });
   }
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   createProduct,
   deleteProduct,
@@ -19,7 +20,7 @@ const INITIAL_FORM = {
   image: '',
 };
 
-function ManageProductsPage({ searchQuery = '', onClearSearch }) {
+function ManageProductsPage({ token = '', searchQuery = '', onClearSearch }) {
   const { products, setProducts, loading, error, reload } = useProducts();
   const [form, setForm] = useState(INITIAL_FORM);
   const [editingId, setEditingId] = useState(null);
@@ -76,13 +77,13 @@ function ManageProductsPage({ searchQuery = '', onClearSearch }) {
     setSubmitting(true);
     try {
       if (editingId) {
-        const response = await updateProduct(editingId, payload);
+        const response = await updateProduct(editingId, payload, token);
         setProducts((prev) =>
           prev.map((item) => (item._id === editingId ? response.data : item))
         );
         setFeedback({ type: 'success', message: 'პროდუქტი წარმატებით განახლდა.' });
       } else {
-        const response = await createProduct(payload);
+        const response = await createProduct(payload, token);
         setProducts((prev) => [response.data, ...prev]);
         setFeedback({ type: 'success', message: 'ახალი პროდუქტი დაემატა.' });
       }
@@ -107,7 +108,7 @@ function ManageProductsPage({ searchQuery = '', onClearSearch }) {
     setDeletingId(id);
 
     try {
-      await deleteProduct(id);
+      await deleteProduct(id, token);
       setProducts((prev) => prev.filter((item) => item._id !== id));
       if (editingId === id) {
         resetForm();
@@ -143,6 +144,15 @@ function ManageProductsPage({ searchQuery = '', onClearSearch }) {
 
       <form className="product-form" onSubmit={handleSubmit}>
         <h2>{editingId ? 'პროდუქტის რედაქტირება' : 'ახალი პროდუქტის დამატება'}</h2>
+
+        {!token && (
+          <div className="feedback-banner feedback-error" role="status">
+            დამატების, რედაქტირებისა და წაშლისთვის საჭიროა ავტორიზაცია —{' '}
+            <Link to="/login" className="auth-switch-link">
+              შესვლა
+            </Link>
+          </div>
+        )}
 
         {feedback.message && (
           <div

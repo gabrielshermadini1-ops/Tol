@@ -5,7 +5,7 @@ import {
   useProducts,
 } from '../hooks/useProducts';
 
-function ProductsPage({ searchQuery = '', onClearSearch }) {
+function ProductsPage({ isAuthenticated = false, searchQuery = '', onClearSearch }) {
   const { products, loading, error, reload } = useProducts();
   const filteredProducts = filterProductsByName(products, searchQuery);
   const hasSearch = searchQuery.trim().length > 0;
@@ -24,9 +24,11 @@ function ProductsPage({ searchQuery = '', onClearSearch }) {
             <a href="#catalog" className="refresh-btn hero-btn">
               კატალოგის ნახვა
             </a>
-            <Link to="/manage" className="secondary-btn hero-link-btn">
-              პროდუქტების მართვა
-            </Link>
+            {isAuthenticated && (
+              <Link to="/manage" className="secondary-btn hero-link-btn">
+                პროდუქტების მართვა
+              </Link>
+            )}
           </div>
         </div>
 

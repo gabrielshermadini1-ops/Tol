@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { setUnauthorizedHandler } from './api/axios';
 import ProductsPage from './pages/ProductsPage';
 import ManageProductsPage from './pages/ManageProductsPage';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 
 function getInitialTheme() {
@@ -18,9 +22,26 @@ function getInitialTheme() {
   return 'light';
 }
 
+function getInitialAuth() {
+  const token = localStorage.getItem('token') || '';
+  const rawUser = localStorage.getItem('user');
+  let user = null;
+
+  if (rawUser) {
+    try {
+      user = JSON.parse(rawUser);
+    } catch {
+      user = null;
+    }
+  }
+
+  return { token, user };
+}
+
 function App() {
   const [theme, setTheme] = useState(getInitialTheme);
   const [searchQuery, setSearchQuery] = useState('');
+  const [auth, setAuth] = useState(getInitialAuth);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -30,6 +51,23 @@ function App() {
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
+
+  const handleLogin = (token, user) => {
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(user));
+    setAuth({ token, user });
+  };
+
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setAuth({ token: '', user: null });
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(handleLogout);
+    return () => setUnauthorizedHandler(null);
+  }, [handleLogout]);
 
   return (
     <div className="app-shell">
@@ -88,16 +126,53 @@ function App() {
               >
                 პროდუქტები
               </NavLink>
-              <NavLink
-                to="/manage"
-                className={({ isActive }) =>
-                  isActive ? 'nav-link active' : 'nav-link'
-                }
-              >
-                პროდუქტების მართვა
-              </NavLink>
+              {auth.token && (
+                <NavLink
+                  to="/manage"
+                  className={({ isActive }) =>
+                    isActive ? 'nav-link active' : 'nav-link'
+                  }
+                >
+                  პროდუქტების მართვა
+                </NavLink>
+              )}
             </div>
-            <span className="nav-promo">უფასო მიწოდება &amp; გარანტია</span>
+
+            <div className="nav-auth">
+              {auth.token ? (
+                <>
+                  <span className="nav-user-email">
+                    {auth.user?.email || 'ავტორიზებული'}
+                  </span>
+                  <button
+                    type="button"
+                    className="nav-logout-btn"
+                    onClick={handleLogout}
+                  >
+                    გასვლა
+                  </button>
+                </>
+              ) : (
+                <>
+                  <NavLink
+                    to="/login"
+                    className={({ isActive }) =>
+                      isActive ? 'nav-link active' : 'nav-link'
+                    }
+                  >
+                    შესვლა
+                  </NavLink>
+                  <NavLink
+                    to="/register"
+                    className={({ isActive }) =>
+                      isActive ? 'nav-link active' : 'nav-link'
+                    }
+                  >
+                    რეგისტრაცია
+                  </NavLink>
+                </>
+              )}
+            </div>
           </div>
         </nav>
       </header>
@@ -108,6 +183,7 @@ function App() {
             path="/"
             element={
               <ProductsPage
+                isAuthenticated={Boolean(auth.token)}
                 searchQuery={searchQuery}
                 onClearSearch={() => setSearchQuery('')}
               />
@@ -116,12 +192,17 @@ function App() {
           <Route
             path="/manage"
             element={
-              <ManageProductsPage
-                searchQuery={searchQuery}
-                onClearSearch={() => setSearchQuery('')}
-              />
+              <ProtectedRoute token={auth.token}>
+                <ManageProductsPage
+                  token={auth.token}
+                  searchQuery={searchQuery}
+                  onClearSearch={() => setSearchQuery('')}
+                />
+              </ProtectedRoute>
             }
           />
+          <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
+          <Route path="/register" element={<RegisterPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
