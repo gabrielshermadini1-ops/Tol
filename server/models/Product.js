@@ -1,5 +1,31 @@
 import mongoose from 'mongoose';
 
+export const SCORE_FIELDS = [
+  'cpu',
+  'gpu',
+  'camera',
+  'display',
+  'battery',
+  'performance',
+  'build_quality',
+  'software',
+];
+
+const scoreFieldDefinition = {
+  type: Number,
+  required: true,
+  min: 0,
+  max: 10,
+};
+
+const scoresSchemaDefinition = Object.fromEntries(
+  SCORE_FIELDS.map((field) => [field, scoreFieldDefinition])
+);
+
+const scoresSchema = new mongoose.Schema(scoresSchemaDefinition, {
+  _id: false,
+});
+
 const productSchema = new mongoose.Schema(
   {
     _id: {
@@ -35,6 +61,10 @@ const productSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    scores: {
+      type: scoresSchema,
+      required: true,
     },
   },
   {

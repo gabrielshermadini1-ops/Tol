@@ -7,6 +7,10 @@ const router = Router();
 const SALT_ROUNDS = 10;
 const JWT_EXPIRES_IN = '1h';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admina12r@gmail.com')
+  .trim()
+  .toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '123409876';
 
 function validateCredentials(body, { requireMinLength = false } = {}) {
   if (!body || typeof body !== 'object') {
@@ -35,12 +39,44 @@ function validateCredentials(body, { requireMinLength = false } = {}) {
   return { email: normalizedEmail, password };
 }
 
+async function ensureAdminUser() {
+  let adminUser = await User.findOne({ email: ADMIN_EMAIL });
+  const passwordHash = await bcrypt.hash(ADMIN_PASSWORD, SALT_ROUNDS);
+
+  if (!adminUser) {
+    adminUser = await User.create({
+      email: ADMIN_EMAIL,
+      passwordHash,
+      role: 'admin',
+    });
+  } else if (adminUser.role !== 'admin') {
+    adminUser.role = 'admin';
+    adminUser.passwordHash = passwordHash;
+    await adminUser.save();
+  }
+
+  return adminUser;
+}
+
+function signAuthToken(user, jwtSecret) {
+  const role = user.role || 'user';
+  return jwt.sign(
+    { userId: user._id.toString(), email: user.email, role },
+    jwtSecret,
+    { expiresIn: JWT_EXPIRES_IN }
+  );
+}
+
 router.post('/register', async (req, res) => {
   const { error: validationError, email, password } = validateCredentials(req.body, {
     requireMinLength: true,
   });
   if (validationError) {
     return res.status(400).json({ message: validationError });
+  }
+
+  if (email === ADMIN_EMAIL) {
+    return res.status(409).json({ message: 'User with this email already exists' });
   }
 
   try {
@@ -50,13 +86,14 @@ router.post('/register', async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-    const user = await User.create({ email, passwordHash });
+    const user = await User.create({ email, passwordHash, role: 'user' });
 
     return res.status(201).json({
       message: 'User registered successfully',
       user: {
         _id: user._id,
         email: user.email,
+        role: user.role,
         createdAt: user.createdAt,
       },
     });
@@ -85,21 +122,27 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(401).json({ message: 'Invalid email or password' });
+    let user;
+
+    if (email === ADMIN_EMAIL) {
+      if (password !== ADMIN_PASSWORD) {
+        return res.status(401).json({ message: 'Invalid email or password' });
+      }
+      user = await ensureAdminUser();
+    } else {
+      user = await User.findOne({ email });
+      if (!user) {
+        return res.status(401).json({ message: 'Invalid email or password' });
+      }
+
+      const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+      if (!isPasswordValid) {
+        return res.status(401).json({ message: 'Invalid email or password' });
+      }
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-    if (!isPasswordValid) {
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-
-    const token = jwt.sign(
-      { userId: user._id.toString(), email: user.email },
-      jwtSecret,
-      { expiresIn: JWT_EXPIRES_IN }
-    );
+    const role = user.role || 'user';
+    const token = signAuthToken(user, jwtSecret);
 
     return res.json({
       message: 'Login successful',
@@ -107,6 +150,7 @@ router.post('/login', async (req, res) => {
       user: {
         _id: user._id,
         email: user.email,
+        role,
       },
     });
   } catch (error) {

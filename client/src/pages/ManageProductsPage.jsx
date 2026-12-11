@@ -11,6 +11,21 @@ import {
   useProducts,
 } from '../hooks/useProducts';
 
+const SCORE_FIELDS = [
+  { key: 'cpu', label: 'CPU', short: 'CPU' },
+  { key: 'gpu', label: 'GPU', short: 'GPU' },
+  { key: 'camera', label: 'Camera', short: 'CAM' },
+  { key: 'display', label: 'Display', short: 'DISP' },
+  { key: 'battery', label: 'Battery', short: 'BAT' },
+  { key: 'performance', label: 'Performance', short: 'PERF' },
+  { key: 'build_quality', label: 'Build Quality', short: 'BUILD' },
+  { key: 'software', label: 'Software', short: 'SW' },
+];
+
+function createEmptyScores() {
+  return Object.fromEntries(SCORE_FIELDS.map(({ key }) => [key, '']));
+}
+
 const INITIAL_FORM = {
   name: '',
   description: '',
@@ -18,6 +33,7 @@ const INITIAL_FORM = {
   price: '',
   condition: '',
   image: '',
+  scores: createEmptyScores(),
 };
 
 function ManageProductsPage({ token = '', searchQuery = '', onClearSearch }) {
@@ -36,13 +52,28 @@ function ManageProductsPage({ token = '', searchQuery = '', onClearSearch }) {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleScoreChange = (event) => {
+    const { name, value } = event.target;
+    setForm((prev) => ({
+      ...prev,
+      scores: { ...prev.scores, [name]: value },
+    }));
+  };
+
   const resetForm = () => {
-    setForm(INITIAL_FORM);
+    setForm({ ...INITIAL_FORM, scores: createEmptyScores() });
     setEditingId(null);
   };
 
   const startEditing = (product) => {
     setEditingId(product._id);
+    const nextScores = Object.fromEntries(
+      SCORE_FIELDS.map(({ key }) => {
+        const val = product.scores?.[key];
+        return [key, val !== undefined && val !== null ? String(val) : ''];
+      })
+    );
+
     setForm({
       name: product.name || '',
       description: product.description || '',
@@ -50,6 +81,7 @@ function ManageProductsPage({ token = '', searchQuery = '', onClearSearch }) {
       price: product.price !== undefined ? String(product.price) : '',
       condition: product.condition || '',
       image: product.image || '',
+      scores: nextScores,
     });
     setFeedback({ type: '', message: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -60,9 +92,31 @@ function ManageProductsPage({ token = '', searchQuery = '', onClearSearch }) {
     setFeedback({ type: '', message: '' });
 
     const parsedPrice = Number(form.price);
-    if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+    if (form.price === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
       setFeedback({ type: 'error', message: 'ფასი უნდა იყოს 0 ან მეტი რიცხვი.' });
       return;
+    }
+
+    const parsedScores = {};
+    for (const { key, label } of SCORE_FIELDS) {
+      const raw = String(form.scores[key] ?? '').trim();
+      if (!raw) {
+        setFeedback({
+          type: 'error',
+          message: `შეფასების ველი „${label}“ სავალდებულოა და ცარიელი არ უნდა დარჩეს.`,
+        });
+        return;
+      }
+
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < 0 || num > 10) {
+        setFeedback({
+          type: 'error',
+          message: `შეფასების ველი „${label}“ უნდა იყოს რიცხვი 0-დან 10-მდე.`,
+        });
+        return;
+      }
+      parsedScores[key] = num;
     }
 
     const payload = {
@@ -72,6 +126,7 @@ function ManageProductsPage({ token = '', searchQuery = '', onClearSearch }) {
       price: parsedPrice,
       condition: form.condition.trim(),
       image: form.image.trim(),
+      scores: parsedScores,
     };
 
     setSubmitting(true);
@@ -241,6 +296,28 @@ function ManageProductsPage({ token = '', searchQuery = '', onClearSearch }) {
           </label>
         </div>
 
+        <fieldset className="scores-fieldset">
+          <legend>შეფასებები — Scores (0 – 10, ყველა სავალდებულოა)</legend>
+          <div className="scores-grid">
+            {SCORE_FIELDS.map(({ key, label }) => (
+              <label key={key} className="form-field">
+                <span>{label}</span>
+                <input
+                  type="number"
+                  name={key}
+                  value={form.scores[key]}
+                  onChange={handleScoreChange}
+                  placeholder="0 - 10"
+                  min="0"
+                  max="10"
+                  step="0.1"
+                  required
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <div className="form-actions">
           <button type="submit" className="refresh-btn" disabled={submitting}>
             {submitting
@@ -335,6 +412,15 @@ function ManageProductsPage({ token = '', searchQuery = '', onClearSearch }) {
                     · {product.specs}
                   </p>
                   <p className="manage-desc">{product.description}</p>
+                  {product.scores && (
+                    <div className="manage-scores">
+                      {SCORE_FIELDS.map(({ key, short }) => (
+                        <span key={key} className="score-pill">
+                          {short}: {product.scores[key] ?? '—'}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="manage-actions">

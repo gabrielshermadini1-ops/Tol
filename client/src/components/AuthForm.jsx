@@ -8,6 +8,7 @@ function AuthForm({
   submitting,
   error,
   successMessage,
+  warningMessage,
   email,
   password,
   confirmPassword,
@@ -31,6 +32,15 @@ function AuthForm({
         {successMessage && (
           <div className="feedback-banner feedback-success" role="status">
             {successMessage}
+          </div>
+        )}
+
+        {warningMessage && (
+          <div
+            className="feedback-banner feedback-warning auth-required-anim"
+            role="alert"
+          >
+            🔒 {warningMessage}
           </div>
         )}
 

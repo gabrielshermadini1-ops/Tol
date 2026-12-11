@@ -24,7 +24,9 @@ function LoginPage({ onLogin }) {
         password,
       });
       onLogin(response.data.token, response.data.user);
-      navigate('/manage', { replace: true });
+      const targetRoute =
+        response.data.user?.role === 'admin' ? '/manage' : '/';
+      navigate(targetRoute, { replace: true });
     } catch (err) {
       const message =
         err.response?.data?.message ||

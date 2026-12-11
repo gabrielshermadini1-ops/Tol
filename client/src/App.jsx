@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { setUnauthorizedHandler } from './api/axios';
+import { formatPrice, useCart } from './hooks/useCart';
 import ProductsPage from './pages/ProductsPage';
 import ManageProductsPage from './pages/ManageProductsPage';
+import CartPage from './pages/CartPage';
+import ComparePage from './pages/ComparePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ProtectedRoute from './components/ProtectedRoute';
+import Footer from './components/Footer';
 import './App.css';
 
 function getInitialTheme() {
@@ -42,6 +46,18 @@ function App() {
   const [theme, setTheme] = useState(getInitialTheme);
   const [searchQuery, setSearchQuery] = useState('');
   const [auth, setAuth] = useState(getInitialAuth);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const {
+    cartItems,
+    totalItems,
+    totalPrice,
+    justAddedId,
+    cartPulse,
+    addToCart,
+    updateQuantity,
+    removeFromCart,
+    clearCart,
+  } = useCart();
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -51,6 +67,8 @@ function App() {
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
+
+  const isAdmin = Boolean(auth.token && auth.user?.role === 'admin');
 
   const handleLogin = (token, user) => {
     localStorage.setItem('token', token);
@@ -62,7 +80,10 @@ function App() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setAuth({ token: '', user: null });
+    setMenuOpen(false);
   }, []);
+
+  const closeMenu = () => setMenuOpen(false);
 
   useEffect(() => {
     setUnauthorizedHandler(handleLogout);
@@ -102,33 +123,75 @@ function App() {
             )}
           </div>
 
-          <button
-            type="button"
-            className="theme-toggle-btn"
-            onClick={toggleTheme}
-            aria-label={
-              theme === 'dark' ? 'დღის რეჟიმზე გადართვა' : 'ღამის რეჟიმზე გადართვა'
-            }
-          >
-            {theme === 'dark' ? '☀️ Day' : '🌙 Night'}
-          </button>
+          <div className="header-actions">
+            <NavLink
+              to="/cart"
+              onClick={closeMenu}
+              className={cartPulse ? 'header-cart-btn pulse' : 'header-cart-btn'}
+              aria-label="კალათის გვერდზე გადასვლა"
+            >
+              <span className="cart-icon" aria-hidden="true">
+                🛒
+              </span>
+              <span className="cart-count-badge">{totalItems}</span>
+              <span className="cart-total-label">${formatPrice(totalPrice)}</span>
+            </NavLink>
+
+            <button
+              type="button"
+              className="theme-toggle-btn"
+              onClick={toggleTheme}
+              aria-label={
+                theme === 'dark' ? 'დღის რეჟიმზე გადართვა' : 'ღამის რეჟიმზე გადართვა'
+              }
+            >
+              {theme === 'dark' ? '☀️' : '🌙'}
+              <span className="theme-label">
+                {theme === 'dark' ? ' Day' : ' Night'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="menu-toggle-btn"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-label="მენიუს გახსნა/დახურვა"
+            >
+              {menuOpen ? '✕' : '☰'}
+            </button>
+          </div>
         </div>
 
-        <nav className="accent-navbar" aria-label="მთავარი ნავიგაცია">
+        <nav
+          className={menuOpen ? 'accent-navbar open' : 'accent-navbar'}
+          aria-label="მთავარი ნავიგაცია"
+        >
           <div className="container nav-inner">
             <div className="nav-links">
               <NavLink
                 to="/"
                 end
+                onClick={closeMenu}
                 className={({ isActive }) =>
                   isActive ? 'nav-link active' : 'nav-link'
                 }
               >
                 პროდუქტები
               </NavLink>
-              {auth.token && (
+              <NavLink
+                to="/cart"
+                onClick={closeMenu}
+                className={({ isActive }) =>
+                  isActive ? 'nav-link active' : 'nav-link'
+                }
+              >
+                კალათა ({totalItems})
+              </NavLink>
+              {isAdmin && (
                 <NavLink
                   to="/manage"
+                  onClick={closeMenu}
                   className={({ isActive }) =>
                     isActive ? 'nav-link active' : 'nav-link'
                   }
@@ -143,6 +206,7 @@ function App() {
                 <>
                   <span className="nav-user-email">
                     {auth.user?.email || 'ავტორიზებული'}
+                    {isAdmin ? ' (Admin)' : ''}
                   </span>
                   <button
                     type="button"
@@ -156,6 +220,7 @@ function App() {
                 <>
                   <NavLink
                     to="/login"
+                    onClick={closeMenu}
                     className={({ isActive }) =>
                       isActive ? 'nav-link active' : 'nav-link'
                     }
@@ -164,6 +229,7 @@ function App() {
                   </NavLink>
                   <NavLink
                     to="/register"
+                    onClick={closeMenu}
                     className={({ isActive }) =>
                       isActive ? 'nav-link active' : 'nav-link'
                     }
@@ -184,15 +250,44 @@ function App() {
             element={
               <ProductsPage
                 isAuthenticated={Boolean(auth.token)}
+                isAdmin={isAdmin}
                 searchQuery={searchQuery}
                 onClearSearch={() => setSearchQuery('')}
+                justAddedId={justAddedId}
+                onAddToCart={addToCart}
               />
+            }
+          />
+          <Route
+            path="/cart"
+            element={
+              <ProtectedRoute
+                token={auth.token}
+                redirectTo="/register"
+                redirectState={{
+                  authRequiredMessage:
+                    'კალათის გამოსაყენებლად საჭიროა რეგისტრაცია.',
+                }}
+              >
+                <CartPage
+                  cartItems={cartItems}
+                  totalItems={totalItems}
+                  totalPrice={totalPrice}
+                  onUpdateQuantity={updateQuantity}
+                  onRemoveFromCart={removeFromCart}
+                  onClearCart={clearCart}
+                />
+              </ProtectedRoute>
             }
           />
           <Route
             path="/manage"
             element={
-              <ProtectedRoute token={auth.token}>
+              <ProtectedRoute
+                token={auth.token}
+                user={auth.user}
+                requiredRole="admin"
+              >
                 <ManageProductsPage
                   token={auth.token}
                   searchQuery={searchQuery}
@@ -201,11 +296,17 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/compare" element={<ComparePage />} />
           <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+
+      <Footer
+        isAuthenticated={Boolean(auth.token)}
+        isAdmin={isAdmin}
+      />
     </div>
   );
 }

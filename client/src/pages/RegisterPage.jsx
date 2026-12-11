@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { registerUser } from '../api/auth';
 import AuthForm from '../components/AuthForm';
 
 function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const authRequiredMessage = location.state?.authRequiredMessage || '';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -54,6 +56,7 @@ function RegisterPage() {
       loadingLabel="მიმდინარეობს რეგისტრაცია..."
       submitting={submitting}
       error={error}
+      warningMessage={authRequiredMessage}
       email={email}
       password={password}
       confirmPassword={confirmPassword}
